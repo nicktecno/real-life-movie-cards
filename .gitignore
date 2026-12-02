@@ -1,0 +1,23 @@
+# Next.js / Node
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Env
+.env
+.env*.local
+
+# Python / Ingest
+ingest/.venv/
+ingest/__pycache__/
+ingest/*.pyc
+ingest/.cache/
+ingest/gemini_browser_profile/
+ingest/*.log
+ingest/debug_*.png
+__pycache__/
+*.pyc
+.DS_Store

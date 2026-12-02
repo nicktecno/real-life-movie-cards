@@ -1,0 +1,3 @@
+ingest
+.env
+.env*.local
