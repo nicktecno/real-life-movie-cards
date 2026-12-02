@@ -16,7 +16,27 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import CARDS_CACHE_DIR, YOUTUBE_PLAYLIST_URL
+from config import CACHE_DIR, CARDS_CACHE_DIR, YOUTUBE_PLAYLIST_URL
+
+NO_SUBS_FILE = CACHE_DIR / "no_subs.json"
+
+
+def _load_no_subs() -> set[str]:
+    if not NO_SUBS_FILE.exists():
+        return set()
+    try:
+        return set(json.loads(NO_SUBS_FILE.read_text(encoding="utf-8")))
+    except Exception:
+        return set()
+
+
+def _mark_no_sub(video_id: str) -> None:
+    items = _load_no_subs()
+    items.add(video_id)
+    NO_SUBS_FILE.write_text(
+        json.dumps(sorted(items), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 from db import ensure_tables, get_connection, get_imported_deck_ids, upsert_deck_and_cards
 from gemini_browser import parse_and_validate_flashcards
 from youtube_extractor import (
@@ -31,6 +51,7 @@ def cmd_list_pending(playlist: str, limit: int, video: str) -> int:
     conn = get_connection()
     ensure_tables(conn)
     already_in_db = get_imported_deck_ids(conn)
+    no_subs = _load_no_subs()
 
     if video:
         videos = [fetch_single_video_metadata(video)]
@@ -41,7 +62,7 @@ def cmd_list_pending(playlist: str, limit: int, video: str) -> int:
     synced_from_cache = 0
 
     for v in videos:
-        if v.video_id in already_in_db:
+        if v.video_id in already_in_db or v.video_id in no_subs:
             continue
         cache_path = CARDS_CACHE_DIR / f"{v.video_id}.json"
         if cache_path.exists():
@@ -71,11 +92,14 @@ def cmd_list_pending(playlist: str, limit: int, video: str) -> int:
 
 def cmd_fetch_transcript(video_id: str) -> int:
     transcript = fetch_video_transcript(video_id)
+    ok = bool(transcript and len(transcript) >= 200)
+    if not ok:
+        _mark_no_sub(video_id)
     print(
         json.dumps(
             {
                 "video_id": video_id,
-                "ok": bool(transcript and len(transcript) >= 200),
+                "ok": ok,
                 "transcript": transcript,
             },
             ensure_ascii=False,
@@ -155,3 +179,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

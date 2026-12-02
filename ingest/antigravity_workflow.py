@@ -130,7 +130,7 @@ else:
         ready_items = []
         for video in batch:
             try:
-                tr_res = run_helper(["fetch-transcript", "--video-id", video["video_id"]])
+                tr_res = run_helper(["fetch-transcript", f"--video-id={video['video_id']}"])
                 if not tr_res.get("ok"):
                     total_skipped += 1
                     log(f"[SKIP] {video['movie_title']} ({video['video_id']}): sem legenda em inglês")
@@ -161,11 +161,15 @@ else:
         results = await parallel(ready_items, generate_one)
 
         # 3. Valida, salva cache e grava no Neon Postgres
+        quota_hit = False
         for r in results:
             video = r["video"]
             if not r["ok"]:
                 total_failed += 1
-                log(f"[ERR agent] {video['movie_title']} ({video['video_id']}): {r['error']}")
+                err_txt = str(r["error"])
+                log(f"[ERR agent] {video['movie_title']} ({video['video_id']}): {err_txt}")
+                if "429" in err_txt or "RESOURCE_EXHAUSTED" in err_txt or "quota" in err_txt.lower():
+                    quota_hit = True
                 continue
 
             cards = r["cards"]
@@ -181,7 +185,7 @@ else:
                     json.dump({"video": video, "cards": cards}, tmp, ensure_ascii=False)
                     tmp_path = tmp.name
 
-                saved = run_helper(["save-cards", "--payload-file", tmp_path])
+                saved = run_helper(["save-cards", f"--payload-file={tmp_path}"])
                 Path(tmp_path).unlink(missing_ok=True)
                 total_ok += 1
                 total_cards += int(saved["inserted"])
@@ -197,8 +201,12 @@ else:
             f"Progresso acumulado: {total_ok} decks OK ({total_cards} cards) | "
             f"{total_skipped} sem legenda | {total_failed} falhas"
         )
+        if quota_hit:
+            log("Cota temporária (HTTP 429) atingida — encerrando lote de forma limpa para retomar depois.")
+            break
 
     log(
         f"FINALIZADO! Decks salvos: {total_ok} ({total_cards} flashcards) | "
         f"Sem legenda: {total_skipped} | Falhas: {total_failed}"
     )
+
