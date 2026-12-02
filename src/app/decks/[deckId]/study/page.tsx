@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
-import { FlashcardSession } from "@/components/FlashcardSession";
-import { getDeckWithCards, getStudyQueue } from "@/lib/queries";
+import { DeckStudy } from "@/components/DeckStudy";
+import { getDeckWithCards, getMeaningOptions, getStudyQueue } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -34,11 +34,11 @@ export default async function DeckStudyPage({
   }
 
   return (
-    <FlashcardSession
-      initialCards={cards}
+    <DeckStudy
+      cards={cards}
+      meanings={await getMeaningOptions()}
       deckTitle={deckData.deck.movieTitle}
       deckId={deckId}
-      backHref={`/decks/${deckId}`}
     />
   );
 }

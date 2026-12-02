@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { decks, flashcards, getDb, isDatabaseConfigured, reviewLogs } from "@/db";
 import type { Deck, Flashcard } from "@/db/schema";
 import { getRatingPreviews, type RatingPreview } from "./fsrs";
@@ -172,10 +172,12 @@ export async function getDeckWithCards(deckId: string) {
 
 export async function getStudyQueue(options: {
   deckId?: string;
+  deckIds?: string[];
   includeAll?: boolean;
   limit?: number;
 }): Promise<StudyCard[]> {
   if (!isDatabaseConfigured()) return [];
+  if (options.deckIds && options.deckIds.length === 0) return [];
   const db = getDb();
   const now = new Date();
   const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
@@ -183,6 +185,9 @@ export async function getStudyQueue(options: {
   const conditions = [];
   if (options.deckId) {
     conditions.push(eq(flashcards.deckId, options.deckId));
+  }
+  if (options.deckIds) {
+    conditions.push(inArray(flashcards.deckId, options.deckIds));
   }
   if (!options.includeAll) {
     conditions.push(lte(flashcards.due, now));
@@ -208,4 +213,13 @@ export async function getStudyQueue(options: {
     thumbnailUrl,
     previews: getRatingPreviews(card, now),
   }));
+}
+
+export async function getMeaningOptions(): Promise<string[]> {
+  if (!isDatabaseConfigured()) return [];
+  const rows = await getDb()
+    .selectDistinct({ meaning: flashcards.meaningPt })
+    .from(flashcards)
+    .limit(500);
+  return rows.map((row) => row.meaning).filter((meaning) => meaning.trim().length > 0);
 }

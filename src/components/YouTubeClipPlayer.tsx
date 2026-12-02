@@ -15,6 +15,7 @@ declare global {
           events?: {
             onReady?: (event: { target: YTPlayer }) => void;
             onStateChange?: (event: { data: number; target: YTPlayer }) => void;
+            onError?: (event: { data: number }) => void;
           };
         }
       ) => YTPlayer;
@@ -28,7 +29,7 @@ declare global {
   }
 }
 
-interface YTPlayer {
+export interface YTPlayer {
   loadVideoById: (opts: { videoId: string; startSeconds: number; endSeconds?: number }) => void;
   cueVideoById: (opts: { videoId: string; startSeconds: number; endSeconds?: number }) => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
@@ -36,13 +37,15 @@ interface YTPlayer {
   pauseVideo: () => void;
   setPlaybackRate: (rate: number) => void;
   getCurrentTime: () => number;
+  getDuration: () => number;
+  getPlaybackRate: () => number;
   getPlayerState: () => number;
   destroy: () => void;
 }
 
 let ytApiPromise: Promise<void> | null = null;
 
-function loadYouTubeIframeApi(): Promise<void> {
+export function loadYouTubeIframeApi(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (window.YT && window.YT.Player) return Promise.resolve();
   if (ytApiPromise) return ytApiPromise;

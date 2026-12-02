@@ -1,5 +1,4 @@
-import { FlashcardSession } from "@/components/FlashcardSession";
-import { getStudyQueue } from "@/lib/queries";
+import { GlobalStudy } from "@/components/GlobalStudy";
 
 export const dynamic = "force-dynamic";
 
@@ -12,16 +11,7 @@ export default async function GlobalStudyPage({
   const includeAll = params.mode === "all";
   const limit = Number(params.limit || "25");
 
-  const cards = await getStudyQueue({
-    includeAll,
-    limit: Number.isFinite(limit) ? limit : 25,
-  });
-
   return (
-    <FlashcardSession
-      initialCards={cards}
-      deckTitle={includeAll ? "Treino Livre · Todos os Filmes" : "Revisão Diária · Todos os Filmes"}
-      backHref="/"
-    />
+    <GlobalStudy includeAll={includeAll} limit={Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 100) : 25} />
   );
 }

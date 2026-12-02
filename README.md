@@ -5,9 +5,11 @@ App em **Next.js (App Router) + Neon Postgres + Vercel** com flashcards no estil
 ## O que o app faz
 
 - **Clipes no timestamp exato:** player oficial do YouTube embutido tocando somente o trecho da cena (`start` → `end`), com botão de repetir (`R`), velocidade `0.75x / 1x`, salto para a explicação do professor e pronúncia isolada (Web Speech API).
-- **Dois modos de estudo:** **Clássico (Flip)** e **Escrita / Cloze** (completar a expressão ouvindo a cena, com dicas progressivas).
+- **Aula completa e múltipla escolha:** assista ao vídeo inteiro uma vez para liberar os cards e escolha o significado em português. A revisão diária usa apenas vídeos já assistidos.
 - **Repetição Espaçada (FSRS):** algoritmo moderno (`ts-fsrs`) com botões *Errei / Difícil / Bom / Fácil* e fila diária salva no **Neon Postgres**.
 - **Ingestor retomável com cache local:** cada filme gerado pelo Gemini Web é salvo primeiro em `ingest/.cache/cards/<videoId>.json` e depois gravado no Neon. Se parar no meio dos 145 filmes, continua exatamente de onde parou.
+
+A conclusão de cada vídeo é salva no armazenamento local do navegador, não no Neon: ela não é sincronizada entre dispositivos e será perdida se os dados do navegador forem apagados. O vídeo precisa permitir reprodução incorporada; avanços não contam como trechos assistidos. Se a página for recarregada antes do fim, é necessário assistir novamente. Cada resposta correta é registrada como **Bom** no FSRS; respostas erradas são registradas como **Errei** e reaparecem na sessão.
 
 ---
 

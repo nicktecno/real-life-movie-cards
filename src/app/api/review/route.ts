@@ -7,7 +7,7 @@ import { getRatingPreviews, scheduleNextReview, type ReviewRating } from "@/lib/
 const ReviewBodySchema = z.object({
   cardId: z.number().int().positive(),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
-  mode: z.enum(["flip", "spelling"]).optional().default("flip"),
+  mode: z.enum(["flip", "spelling", "choice"]).optional().default("flip"),
 });
 
 export async function POST(request: NextRequest) {

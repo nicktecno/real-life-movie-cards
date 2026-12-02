@@ -41,11 +41,7 @@ export default async function HomePage() {
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400"
             >
               <Sparkles className="h-4 w-4" />
-              <span>
-                {stats.dueNow > 0
-                  ? `Revisar agora (${stats.dueNow} pendentes)`
-                  : "Iniciar revisão"}
-              </span>
+              <span>Revisar vídeos assistidos</span>
             </Link>
             {stats.totalCards > 0 && stats.dueNow === 0 && (
               <Link
@@ -63,7 +59,7 @@ export default async function HomePage() {
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Clock className="h-4 w-4 text-emerald-400" />
-              <span>Pendentes hoje</span>
+              <span>Pendentes no catálogo</span>
             </div>
             <p className="mt-1.5 text-2xl font-bold text-white">{stats.dueNow}</p>
           </div>
