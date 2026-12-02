@@ -56,16 +56,12 @@ def main(timeout_sec: int = 600) -> int:
     print("3. Assim que a tela do chat do Gemini carregar, a sessão será salva automaticamente!\n")
 
     with sync_playwright() as p:
-        launch_opts = dict(
+        context = p.chromium.launch_persistent_context(
             user_data_dir=str(GEMINI_BROWSER_PROFILE),
             headless=False,
             locale="pt-BR",
             viewport={"width": 1280, "height": 850},
         )
-        try:
-            context = p.chromium.launch_persistent_context(channel="chrome", **launch_opts)
-        except Exception:
-            context = p.chromium.launch_persistent_context(**launch_opts)
         page = context.pages[0] if context.pages else context.new_page()
         page.goto(target_url, wait_until="domcontentloaded")
 

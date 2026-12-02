@@ -255,16 +255,12 @@ def main() -> int:
     fail_count = 0
 
     with sync_playwright() as p:
-        launch_opts = dict(
+        context = p.chromium.launch_persistent_context(
             user_data_dir=str(GEMINI_BROWSER_PROFILE),
             headless=args.headless,
             locale="pt-BR",
             viewport={"width": 1280, "height": 850},
         )
-        try:
-            context = p.chromium.launch_persistent_context(channel="chrome", **launch_opts)
-        except Exception:
-            context = p.chromium.launch_persistent_context(**launch_opts)
         page = context.pages[0] if context.pages else context.new_page()
         client = GeminiBrowserClient(page)
 
