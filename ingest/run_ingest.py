@@ -47,6 +47,7 @@ from db import (  # noqa: E402
     upsert_deck_and_cards,
 )
 from gemini_browser import GeminiBrowserClient  # noqa: E402
+from gemini_cli import GeminiCliClient  # noqa: E402
 from youtube_extractor import (  # noqa: E402
     PlaylistVideo,
     fetch_playlist_videos,
@@ -143,10 +144,21 @@ def parse_args() -> argparse.Namespace:
         help="Quantidade máxima de vídeos novos para processar nesta execução (padrão: 500; 0 = todos).",
     )
     parser.add_argument(
+        "--backend",
+        choices=("cli", "browser"),
+        default="cli",
+        help="Motor de geração: 'cli' (Gemini CLI oficial com OAuth Google — padrão) ou 'browser' (Playwright).",
+    )
+    parser.add_argument(
+        "--model",
+        default="",
+        help="Modelo opcional para o Gemini CLI (ex: gemini-2.5-flash). Vazio usa o padrão da conta.",
+    )
+    parser.add_argument(
         "--delay",
         type=float,
-        default=8.0,
-        help="Pausa em segundos entre vídeos no Gemini Web (padrão: 8s).",
+        default=3.0,
+        help="Pausa em segundos entre vídeos (padrão: 3s no CLI).",
     )
     parser.add_argument(
         "--dry-run",
@@ -264,64 +276,71 @@ def main() -> int:
             conn.close()
         return 0
 
-    # 3. Abre Playwright com perfil persistente do Gemini Web e processa vídeo a vídeo (streaming)
-    from playwright.sync_api import sync_playwright
-
-    GEMINI_BROWSER_PROFILE.mkdir(parents=True, exist_ok=True)
-    logger.info("Abrindo navegador com perfil: %s", GEMINI_BROWSER_PROFILE)
-
+    # 3. Processa vídeo a vídeo (via Gemini CLI oficial ou Playwright browser)
     ok_count = 0
     skip_count = 0
     fail_count = 0
 
-    with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(
-            user_data_dir=str(GEMINI_BROWSER_PROFILE),
-            headless=args.headless,
-            locale="pt-BR",
-            viewport={"width": 1280, "height": 850},
+    def _process_video(client: Any, idx: int, video: PlaylistVideo) -> None:
+        nonlocal ok_count, skip_count, fail_count
+        logger.info(
+            "=== [%d/%d] %s (%s) ===",
+            idx,
+            len(needs_gemini),
+            video.movie_title,
+            video.video_id,
         )
-        page = context.pages[0] if context.pages else context.new_page()
-        client = GeminiBrowserClient(page)
-
-        for idx, video in enumerate(needs_gemini, start=1):
-            logger.info(
-                "=== [%d/%d] %s (%s) ===",
-                idx,
-                len(needs_gemini),
-                video.movie_title,
-                video.video_id,
-            )
-            try:
-                transcript = fetch_video_transcript(video.video_id, force_refresh=args.force)
-                if not transcript or len(transcript) < 200:
-                    skip_count += 1
-                    logger.warning(
-                        "Vídeo '%s' (%s) sem legenda em inglês disponível — pulando.",
-                        video.movie_title,
-                        video.video_id,
-                    )
-                    continue
-
-                cards = client.generate_flashcards(
-                    video_title=video.title,
-                    movie_title=video.movie_title,
-                    transcript=transcript,
-                    duration_seconds=video.duration_seconds,
+        try:
+            transcript = fetch_video_transcript(video.video_id, force_refresh=args.force)
+            if not transcript or len(transcript) < 200:
+                skip_count += 1
+                logger.warning(
+                    "Vídeo '%s' (%s) sem legenda em inglês disponível — pulando.",
+                    video.movie_title,
+                    video.video_id,
                 )
-                _save_cards_cache(video, cards)
-                if not args.dry_run:
-                    _safe_upsert(video, cards, replace=args.force)
-                ok_count += 1
-            except Exception as exc:
-                fail_count += 1
-                logger.error("Erro ao processar '%s': %s", video.movie_title, exc)
+                return
 
-            if idx < len(needs_gemini) and args.delay > 0:
-                logger.info("Aguardando %.1fs antes do próximo vídeo...", args.delay)
-                time.sleep(args.delay)
+            cards = client.generate_flashcards(
+                video_title=video.title,
+                movie_title=video.movie_title,
+                transcript=transcript,
+                duration_seconds=video.duration_seconds,
+            )
+            _save_cards_cache(video, cards)
+            if not args.dry_run:
+                _safe_upsert(video, cards, replace=args.force)
+            ok_count += 1
+        except Exception as exc:
+            fail_count += 1
+            logger.error("Erro ao processar '%s': %s", video.movie_title, exc)
 
-        context.close()
+        if idx < len(needs_gemini) and args.delay > 0:
+            logger.info("Aguardando %.1fs antes do próximo vídeo...", args.delay)
+            time.sleep(args.delay)
+
+    if args.backend == "cli":
+        logger.info("Usando backend Gemini CLI oficial (@google/gemini-cli)...")
+        cli_client = GeminiCliClient(model=args.model)
+        for idx, video in enumerate(needs_gemini, start=1):
+            _process_video(cli_client, idx, video)
+    else:
+        from playwright.sync_api import sync_playwright
+
+        GEMINI_BROWSER_PROFILE.mkdir(parents=True, exist_ok=True)
+        logger.info("Abrindo navegador com perfil: %s", GEMINI_BROWSER_PROFILE)
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=str(GEMINI_BROWSER_PROFILE),
+                headless=args.headless,
+                locale="pt-BR",
+                viewport={"width": 1280, "height": 850},
+            )
+            page = context.pages[0] if context.pages else context.new_page()
+            browser_client = GeminiBrowserClient(page)
+            for idx, video in enumerate(needs_gemini, start=1):
+                _process_video(browser_client, idx, video)
+            context.close()
 
     if conn:
         conn.close()
