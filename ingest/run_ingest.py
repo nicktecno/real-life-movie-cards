@@ -54,10 +54,16 @@ from youtube_extractor import (  # noqa: E402
     fetch_video_transcript,
 )
 
+LOG_FILE = Path(__file__).resolve().parent / "ingest.log"
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
     datefmt="%H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(LOG_FILE, encoding="utf-8"),
+    ],
 )
 logger = logging.getLogger("reallife.ingest")
 
@@ -212,32 +218,45 @@ def main() -> int:
 
     logger.info("Processando %d vídeo(s)...", len(pending))
 
+    def _safe_upsert(video_obj: PlaylistVideo, cards_list: list[dict[str, Any]], replace: bool) -> None:
+        nonlocal conn
+        for db_attempt in range(1, 3):
+            try:
+                if conn is None or conn.closed:
+                    conn = get_connection()
+                upsert_deck_and_cards(conn, video_obj, cards_list, replace_existing_cards=replace)
+                return
+            except Exception as db_exc:
+                logger.warning(
+                    "Neon: erro na gravação (tentativa %d/2): %s — reconectando...",
+                    db_attempt,
+                    db_exc,
+                )
+                try:
+                    if conn is not None:
+                        conn.close()
+                except Exception:
+                    pass
+                conn = get_connection()
+                if db_attempt == 2:
+                    raise
+
     # 2. Primeiro aproveita qualquer vídeo que já tenha cache local (sem precisar abrir navegador)
-    needs_gemini: list[tuple[PlaylistVideo, str]] = []
+    needs_gemini: list[PlaylistVideo] = []
     for video in pending:
         if not args.force:
             cached = _load_cards_cache(video.video_id)
             if cached:
-                cached_video, cached_cards = cached
+                _cached_video, cached_cards = cached
                 logger.info(
                     "Cache local encontrado para '%s' (%d cards) — pulando Gemini.",
                     video.movie_title,
                     len(cached_cards),
                 )
-                if conn and not args.dry_run:
-                    upsert_deck_and_cards(conn, video, cached_cards, replace_existing_cards=False)
+                if not args.dry_run:
+                    _safe_upsert(video, cached_cards, replace=False)
                 continue
-
-        logger.info("Extraindo legendas de [%s] %s...", video.video_id, video.movie_title)
-        transcript = fetch_video_transcript(video.video_id, force_refresh=args.force)
-        if not transcript or len(transcript) < 200:
-            logger.warning(
-                "Vídeo '%s' (%s) sem legenda em inglês disponível — pulando.",
-                video.movie_title,
-                video.video_id,
-            )
-            continue
-        needs_gemini.append((video, transcript))
+        needs_gemini.append(video)
 
     if not needs_gemini:
         logger.info("Concluído sem precisar abrir o navegador!")
@@ -245,13 +264,14 @@ def main() -> int:
             conn.close()
         return 0
 
-    # 3. Abre Playwright com perfil persistente do Gemini Web
+    # 3. Abre Playwright com perfil persistente do Gemini Web e processa vídeo a vídeo (streaming)
     from playwright.sync_api import sync_playwright
 
     GEMINI_BROWSER_PROFILE.mkdir(parents=True, exist_ok=True)
     logger.info("Abrindo navegador com perfil: %s", GEMINI_BROWSER_PROFILE)
 
     ok_count = 0
+    skip_count = 0
     fail_count = 0
 
     with sync_playwright() as p:
@@ -264,7 +284,7 @@ def main() -> int:
         page = context.pages[0] if context.pages else context.new_page()
         client = GeminiBrowserClient(page)
 
-        for idx, (video, transcript) in enumerate(needs_gemini, start=1):
+        for idx, video in enumerate(needs_gemini, start=1):
             logger.info(
                 "=== [%d/%d] %s (%s) ===",
                 idx,
@@ -273,6 +293,16 @@ def main() -> int:
                 video.video_id,
             )
             try:
+                transcript = fetch_video_transcript(video.video_id, force_refresh=args.force)
+                if not transcript or len(transcript) < 200:
+                    skip_count += 1
+                    logger.warning(
+                        "Vídeo '%s' (%s) sem legenda em inglês disponível — pulando.",
+                        video.movie_title,
+                        video.video_id,
+                    )
+                    continue
+
                 cards = client.generate_flashcards(
                     video_title=video.title,
                     movie_title=video.movie_title,
@@ -280,13 +310,8 @@ def main() -> int:
                     duration_seconds=video.duration_seconds,
                 )
                 _save_cards_cache(video, cards)
-                if conn and not args.dry_run:
-                    upsert_deck_and_cards(
-                        conn,
-                        video,
-                        cards,
-                        replace_existing_cards=args.force,
-                    )
+                if not args.dry_run:
+                    _safe_upsert(video, cards, replace=args.force)
                 ok_count += 1
             except Exception as exc:
                 fail_count += 1
@@ -302,8 +327,9 @@ def main() -> int:
         conn.close()
 
     logger.info(
-        "Ingestão finalizada! Sucesso: %d | Falhas: %d | Cache: %s",
+        "Ingestão finalizada! Sucesso: %d | Sem legenda: %d | Falhas: %d | Cache: %s",
         ok_count,
+        skip_count,
         fail_count,
         CARDS_CACHE_DIR,
     )
