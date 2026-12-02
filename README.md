@@ -78,6 +78,7 @@ npm run dev
 ```
 
 Para publicar na **Vercel**:
-1. Suba o repositório para o GitHub e importe na Vercel.
-2. Em **Settings → Environment Variables**, adicione apenas `DATABASE_URL` (a mesma URL do Neon).
-3. O app na Vercel apenas lê e salva suas revisões no Neon; a ingestão pesada de novos filmes continua rodando localmente no seu Mac via `ingest/run_ingest.py`.
+1. Suba o repositório para o GitHub, importe-o na Vercel e configure `main` como branch de produção.
+2. Em **Settings → Environment Variables**, adicione `DATABASE_URL` para Production com a URL do Neon. Nunca publique a URL no repositório.
+3. Crie um deployment da branch `main`. Depois de alterar variáveis de ambiente, faça um novo deployment para aplicá-las.
+4. O app na Vercel lê os flashcards e salva as revisões no Neon; a ingestão de novos filmes continua rodando localmente via `ingest/run_ingest.py`.
