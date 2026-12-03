@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
 import { decks, flashcards, getDb, isDatabaseConfigured, reviewLogs } from "@/db";
 import type { Deck, Flashcard } from "@/db/schema";
 import { getRatingPreviews, type RatingPreview } from "./fsrs";
 
 export interface DeckSummary extends Deck {
   totalCards: number;
+  studiedCards: number;
   dueCards: number;
   masteredCards: number;
   newCards: number;
@@ -22,7 +23,9 @@ export interface DashboardData {
   dbError?: string;
   stats: {
     totalDecks: number;
+    watchedDecks: number;
     totalCards: number;
+    studiedCards: number;
     dueNow: number;
     masteredCards: number;
     reviewedToday: number;
@@ -37,7 +40,9 @@ export async function getDashboardData(): Promise<DashboardData> {
       dbConfigured: false,
       stats: {
         totalDecks: 0,
+        watchedDecks: 0,
         totalCards: 0,
+        studiedCards: 0,
         dueNow: 0,
         masteredCards: 0,
         reviewedToday: 0,
@@ -59,9 +64,10 @@ export async function getDashboardData(): Promise<DashboardData> {
         .select({
           deckId: flashcards.deckId,
           totalCards: sql<number>`count(*)::int`,
-          dueCards: sql<number>`count(*) filter (where ${flashcards.due} <= ${now})::int`,
+          studiedCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0)::int`,
+          dueCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0 and ${flashcards.due} <= ${now})::int`,
           masteredCards: sql<number>`count(*) filter (where ${flashcards.state} = 2 and ${flashcards.scheduledDays} >= 7)::int`,
-          newCards: sql<number>`count(*) filter (where ${flashcards.state} = 0)::int`,
+          newCards: sql<number>`count(*) filter (where ${flashcards.reps} = 0)::int`,
         })
         .from(flashcards)
         .groupBy(flashcards.deckId),
@@ -86,13 +92,16 @@ export async function getDashboardData(): Promise<DashboardData> {
       return {
         ...deck,
         totalCards: agg?.totalCards ?? 0,
+        studiedCards: agg?.studiedCards ?? 0,
         dueCards: agg?.dueCards ?? 0,
         masteredCards: agg?.masteredCards ?? 0,
         newCards: agg?.newCards ?? 0,
       };
     });
 
+    const watchedDecks = summaries.filter((d) => d.watchedAt !== null).length;
     const totalCards = summaries.reduce((acc, d) => acc + d.totalCards, 0);
+    const studiedCards = summaries.reduce((acc, d) => acc + d.studiedCards, 0);
     const dueNow = summaries.reduce((acc, d) => acc + d.dueCards, 0);
     const masteredCards = summaries.reduce((acc, d) => acc + d.masteredCards, 0);
     const reviewedToday = todayLogs[0]?.count ?? 0;
@@ -116,7 +125,9 @@ export async function getDashboardData(): Promise<DashboardData> {
       dbConfigured: true,
       stats: {
         totalDecks: summaries.length,
+        watchedDecks,
         totalCards,
+        studiedCards,
         dueNow,
         masteredCards,
         reviewedToday,
@@ -131,7 +142,9 @@ export async function getDashboardData(): Promise<DashboardData> {
       dbError: message,
       stats: {
         totalDecks: 0,
+        watchedDecks: 0,
         totalCards: 0,
+        studiedCards: 0,
         dueNow: 0,
         masteredCards: 0,
         reviewedToday: 0,
@@ -156,7 +169,9 @@ export async function getDeckWithCards(deckId: string) {
     .orderBy(asc(flashcards.clipStartSec), asc(flashcards.id));
 
   const now = new Date();
-  const dueCards = cards.filter((c) => new Date(c.due) <= now).length;
+  const studiedCards = cards.filter((c) => c.reps > 0).length;
+  const newCards = cards.filter((c) => c.reps === 0).length;
+  const dueCards = cards.filter((c) => c.reps > 0 && new Date(c.due) <= now).length;
   const masteredCards = cards.filter((c) => c.state === 2 && c.scheduledDays >= 7).length;
 
   return {
@@ -164,20 +179,30 @@ export async function getDeckWithCards(deckId: string) {
     cards,
     stats: {
       totalCards: cards.length,
+      studiedCards,
+      newCards,
       dueCards,
       masteredCards,
     },
   };
 }
 
+export async function getStudiedCardCount(): Promise<number> {
+  if (!isDatabaseConfigured()) return 0;
+  const rows = await getDb()
+    .select({ count: sql<number>`count(*)::int` })
+    .from(flashcards)
+    .where(gt(flashcards.reps, 0));
+  return rows[0]?.count ?? 0;
+}
+
 export async function getStudyQueue(options: {
   deckId?: string;
-  deckIds?: string[];
+  onlyStudied?: boolean;
   includeAll?: boolean;
   limit?: number;
 }): Promise<StudyCard[]> {
   if (!isDatabaseConfigured()) return [];
-  if (options.deckIds && options.deckIds.length === 0) return [];
   const db = getDb();
   const now = new Date();
   const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
@@ -186,12 +211,16 @@ export async function getStudyQueue(options: {
   if (options.deckId) {
     conditions.push(eq(flashcards.deckId, options.deckId));
   }
-  if (options.deckIds) {
-    conditions.push(inArray(flashcards.deckId, options.deckIds));
+  if (options.onlyStudied) {
+    conditions.push(gt(flashcards.reps, 0));
   }
   if (!options.includeAll) {
     conditions.push(lte(flashcards.due, now));
   }
+
+  const orderByCols = options.onlyStudied
+    ? [asc(flashcards.due), asc(flashcards.id)]
+    : [asc(flashcards.reps), asc(flashcards.clipStartSec), asc(flashcards.id)];
 
   const rows = await db
     .select({
@@ -203,7 +232,7 @@ export async function getStudyQueue(options: {
     .from(flashcards)
     .innerJoin(decks, eq(flashcards.deckId, decks.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(asc(flashcards.due), asc(flashcards.clipStartSec), asc(flashcards.id))
+    .orderBy(...orderByCols)
     .limit(limit);
 
   return rows.map(({ card, movieTitle, deckTitle, thumbnailUrl }) => ({

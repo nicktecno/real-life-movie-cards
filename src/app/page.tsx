@@ -31,7 +31,7 @@ export default async function HomePage() {
               Seu cofre de vocabulário com cenas reais de filmes
             </h1>
             <p className="text-sm leading-relaxed text-slate-300">
-              Pratique <em>phrasal verbs</em>, expressões idiomáticas e <em>connected speech</em> direto dos clipes no timestamp exato — com revisão inteligente no estilo RealLife English.
+              Marque cada vídeo como assistido para liberar suas palavras. Toda expressão estudada entra automaticamente no seu deck de memória de longo prazo com revisão espaçada (FSRS).
             </p>
           </div>
 
@@ -41,14 +41,17 @@ export default async function HomePage() {
               className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400"
             >
               <Sparkles className="h-4 w-4" />
-              <span>Revisar vídeos assistidos</span>
+              <span>
+                Revisar memória de longo prazo
+                {stats.dueNow > 0 ? ` (${stats.dueNow} hoje)` : ""}
+              </span>
             </Link>
-            {stats.totalCards > 0 && stats.dueNow === 0 && (
+            {stats.studiedCards > 0 && stats.dueNow === 0 && (
               <Link
                 href="/study?mode=all"
                 className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
               >
-                Modo treino livre ({stats.totalCards} cards)
+                Treinar palavras estudadas ({stats.studiedCards})
               </Link>
             )}
           </div>
@@ -59,9 +62,14 @@ export default async function HomePage() {
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Clock className="h-4 w-4 text-emerald-400" />
-              <span>Pendentes no catálogo</span>
+              <span>Para revisar hoje</span>
             </div>
-            <p className="mt-1.5 text-2xl font-bold text-white">{stats.dueNow}</p>
+            <p className="mt-1.5 text-2xl font-bold text-white">
+              {stats.dueNow}
+              <span className="ml-1 text-xs font-normal text-slate-400">
+                / {stats.studiedCards} na memória
+              </span>
+            </p>
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
@@ -87,7 +95,7 @@ export default async function HomePage() {
             <p className="mt-1.5 text-2xl font-bold text-white">
               {stats.masteredCards}
               <span className="ml-1 text-xs font-normal text-slate-400">
-                / {stats.totalCards}
+                / {stats.studiedCards > 0 ? stats.studiedCards : stats.totalCards}
               </span>
             </p>
           </div>
@@ -95,9 +103,14 @@ export default async function HomePage() {
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <Film className="h-4 w-4 text-indigo-400" />
-              <span>Filmes importados</span>
+              <span>Vídeos assistidos</span>
             </div>
-            <p className="mt-1.5 text-2xl font-bold text-white">{stats.totalDecks}</p>
+            <p className="mt-1.5 text-2xl font-bold text-white">
+              {stats.watchedDecks}
+              <span className="ml-1 text-xs font-normal text-slate-400">
+                / {stats.totalDecks}
+              </span>
+            </p>
           </div>
         </div>
       </section>
@@ -138,17 +151,11 @@ npm run db:push`}
             </h2>
           </div>
           <p className="text-sm text-slate-300">
-            Use o script Python em <code className="rounded bg-white/10 px-1.5 py-0.5">ingest/</code> que abre o seu chat do Gemini via Playwright, processa cada aula da playlist <strong>Learn English with Movies</strong> e grava os flashcards direto no Neon:
+            Use o script Python em <code className="rounded bg-white/10 px-1.5 py-0.5">ingest/</code> para importar as aulas do canal <strong>Learn English With TV Series</strong> direto para o Neon:
           </p>
           <pre className="overflow-x-auto rounded-2xl border border-white/10 bg-slate-950 p-4 text-xs text-emerald-300 leading-relaxed">
-{`# 1. Faça login uma única vez no seu Gemini Web (perfil persistente)
-python3 ingest/login_gemini.py
-
-# 2. Teste importando os primeiros 3 filmes da playlist
-python3 ingest/run_ingest.py --limit 3
-
-# 3. Ou importe toda a playlist (145 filmes — salva progresso vídeo a vídeo!)
-python3 ingest/run_ingest.py`}
+{`# Importar vídeos para o Neon
+python3 ingest/run_ingest.py --limit 3`}
           </pre>
         </section>
       ) : (

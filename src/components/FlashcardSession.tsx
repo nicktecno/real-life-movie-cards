@@ -14,6 +14,7 @@ interface FlashcardSessionProps {
   deckTitle?: string;
   deckId?: string;
   backHref?: string;
+  isGlobalReview?: boolean;
 }
 
 export function FlashcardSession({
@@ -22,6 +23,7 @@ export function FlashcardSession({
   deckTitle,
   deckId,
   backHref = "/",
+  isGlobalReview = false,
 }: FlashcardSessionProps) {
   const [queue, setQueue] = useState(initialCards);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -76,13 +78,37 @@ export function FlashcardSession({
 
   if (initialCards.length === 0) {
     return (
-      <div className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-slate-900/60 p-8 text-center">
-        <CheckCircle2 className="mx-auto mb-4 h-10 w-10 text-emerald-400" />
-        <h1 className="text-2xl font-bold text-white">Tudo revisado por hoje!</h1>
-        <p className="mt-2 text-sm text-slate-400">Não há cards pendentes neste filme.</p>
-        <div className="mt-6 flex justify-center gap-4 text-sm text-emerald-300">
-          <Link href={deckId ? `/decks/${deckId}/study?mode=all` : "/study?mode=all"}>Praticar todos os cards</Link>
-          <Link href={backHref}>Voltar</Link>
+      <div className="mx-auto max-w-2xl rounded-3xl border border-white/10 bg-slate-900/60 p-8 text-center space-y-4">
+        <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-400" />
+        <h1 className="text-2xl font-bold text-white">
+          {isGlobalReview
+            ? "Tudo revisado por hoje!"
+            : "Todas as palavras deste vídeo já foram estudadas!"}
+        </h1>
+        <p className="text-sm text-slate-400">
+          Cada palavra estudada já entrou no seu deck de revisão de longo prazo (FSRS).
+        </p>
+        <div className="flex flex-wrap justify-center gap-3 pt-2 text-sm">
+          {!isGlobalReview && (
+            <Link
+              href="/study"
+              className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-slate-950 transition hover:bg-emerald-400"
+            >
+              Ir para revisão espaçada
+            </Link>
+          )}
+          <Link
+            href={deckId ? `/decks/${deckId}/study?mode=all` : "/study?mode=all"}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 font-medium text-emerald-300 transition hover:bg-white/10"
+          >
+            Praticar todas novamente
+          </Link>
+          <Link
+            href={backHref}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 font-medium text-slate-200 transition hover:bg-white/10"
+          >
+            Voltar
+          </Link>
         </div>
       </div>
     );
@@ -94,7 +120,9 @@ export function FlashcardSession({
       <div className="mx-auto max-w-2xl rounded-3xl border border-emerald-500/20 bg-slate-900/70 p-8 text-center">
         <Sparkles className="mx-auto mb-4 h-10 w-10 text-emerald-400" />
         <h1 className="text-2xl font-bold text-white">Sessão concluída!</h1>
-        <p className="mt-2 text-sm text-slate-400">Seu progresso foi salvo com repetição espaçada FSRS.</p>
+        <p className="mt-2 text-sm text-slate-400">
+          Seu progresso foi salvo na memória de longo prazo com repetição espaçada FSRS.
+        </p>
         <div className="mt-6 grid grid-cols-3 gap-3">
           {[["Revisões", stats.reviewed], ["Acertos", `${accuracy}%`], ["Reforçados", stats.again]].map(([label, value]) => (
             <div key={label} className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
@@ -114,6 +142,7 @@ export function FlashcardSession({
   const category = getCategoryMeta(currentCard.category);
   const correctAnswer = currentCard.meaningPt.trim();
   const progress = Math.round(currentIndex / queue.length * 100);
+  const goodInterval = currentCard.previews.find((p) => p.rating === 3)?.intervalLabel;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -170,7 +199,11 @@ export function FlashcardSession({
             </p>
             <p className="text-sm text-slate-300">{currentCard.meaningEn}</p>
             {currentCard.pronunciationNote && <p className="text-sm text-teal-200">{currentCard.pronunciationNote}</p>}
-            <p className="text-xs text-slate-400">O resultado será salvo na revisão espaçada{selected !== correctAnswer ? " e o card voltará nesta sessão" : ""}.</p>
+            <p className="text-xs text-slate-400">
+              {selected === correctAnswer
+                ? `Salvo na memória de longo prazo (FSRS)${goodInterval ? ` · próxima revisão em ${goodInterval}` : ""}.`
+                : "Marcado para reforço (FSRS) · esta palavra voltará ainda nesta sessão e entra na revisão espaçada."}
+            </p>
             {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
             <button type="button" onClick={continueSession} disabled={submitting} className="w-full rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">
               {submitting ? "Salvando..." : "Continuar"}

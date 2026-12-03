@@ -28,6 +28,7 @@ export const decks = pgTable("decks", {
   channelName: text("channel_name").notNull().default("Learn English With TV Series"),
   thumbnailUrl: text("thumbnail_url").notNull(),
   durationSeconds: integer("duration_seconds").notNull().default(0),
+  watchedAt: timestamp("watched_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

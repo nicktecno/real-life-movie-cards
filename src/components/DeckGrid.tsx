@@ -9,7 +9,7 @@ interface DeckGridProps {
   decks: DeckSummary[];
 }
 
-type FilterType = "all" | "due" | "mastered";
+type FilterType = "all" | "watched" | "due" | "mastered";
 
 export function DeckGrid({ decks }: DeckGridProps) {
   const [query, setQuery] = useState("");
@@ -18,6 +18,7 @@ export function DeckGrid({ decks }: DeckGridProps) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return decks.filter((deck) => {
+      if (filter === "watched" && deck.watchedAt === null) return false;
       if (filter === "due" && deck.dueCards === 0) return false;
       if (filter === "mastered" && !(deck.totalCards > 0 && deck.masteredCards === deck.totalCards)) {
         return false;
@@ -44,13 +45,17 @@ export function DeckGrid({ decks }: DeckGridProps) {
           />
         </div>
 
-        <div className="inline-flex rounded-xl border border-white/10 bg-slate-900/80 p-1 text-xs">
+        <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-slate-900/80 p-1 text-xs">
           {(
             [
               { id: "all", label: `Todos (${decks.length})` },
               {
+                id: "watched",
+                label: `Assistidos (${decks.filter((d) => d.watchedAt !== null).length})`,
+              },
+              {
                 id: "due",
-                label: `Pendentes (${decks.filter((d) => d.dueCards > 0).length})`,
+                label: `Com revisão (${decks.filter((d) => d.dueCards > 0).length})`,
               },
               {
                 id: "mastered",
@@ -85,6 +90,15 @@ export function DeckGrid({ decks }: DeckGridProps) {
               deck.totalCards > 0
                 ? Math.round((deck.masteredCards / deck.totalCards) * 100)
                 : 0;
+            const isWatched = deck.watchedAt !== null;
+
+            const primaryLabel = !isWatched
+              ? "Assistir vídeo"
+              : deck.newCards > 0
+                ? `Estudar (${deck.newCards} novas)`
+                : deck.dueCards > 0
+                  ? `Revisar (${deck.dueCards})`
+                  : "Praticar";
 
             return (
               <div
@@ -105,12 +119,12 @@ export function DeckGrid({ decks }: DeckGridProps) {
                     {deck.dueCards > 0 ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 shadow">
                         <Clock className="h-3 w-3" />
-                        {deck.dueCards} pendentes
+                        {deck.dueCards} p/ revisar
                       </span>
-                    ) : deck.totalCards > 0 ? (
+                    ) : isWatched ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur">
                         <CheckCircle2 className="h-3 w-3" />
-                        Em dia
+                        Assistido
                       </span>
                     ) : null}
                   </div>
@@ -126,7 +140,7 @@ export function DeckGrid({ decks }: DeckGridProps) {
                 <div className="flex flex-1 flex-col justify-between p-4">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs text-slate-400">
-                      <span>{deck.totalCards} flashcards</span>
+                      <span>{deck.studiedCards}/{deck.totalCards} estudadas</span>
                       <span className="font-medium text-emerald-300">{masteryPct}% dominado</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
@@ -140,10 +154,14 @@ export function DeckGrid({ decks }: DeckGridProps) {
                   <div className="mt-4 flex items-center gap-2">
                     <Link
                       href={`/decks/${deck.id}/study`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                      className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                        isWatched
+                          ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                          : "border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+                      }`}
                     >
                       <Play className="h-3.5 w-3.5" />
-                      <span>{deck.dueCards > 0 ? `Estudar (${deck.dueCards})` : "Praticar"}</span>
+                      <span>{primaryLabel}</span>
                     </Link>
                     <Link
                       href={`/decks/${deck.id}`}

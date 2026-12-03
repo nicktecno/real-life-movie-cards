@@ -18,27 +18,22 @@ export default async function DeckStudyPage({
   const deckData = await getDeckWithCards(deckId);
   if (!deckData) notFound();
 
-  let cards = await getStudyQueue({
-    deckId,
-    includeAll,
-    limit: 50,
-  });
-
-  // If user clicked "Praticar" on a deck with 0 due cards and no explicit mode, fall back cleanly
-  if (cards.length === 0 && !includeAll && deckData.cards.length > 0 && deckData.stats.dueCards === 0) {
-    cards = await getStudyQueue({
+  const [cards, meanings] = await Promise.all([
+    getStudyQueue({
       deckId,
-      includeAll: true,
+      includeAll,
       limit: 50,
-    });
-  }
+    }),
+    getMeaningOptions(),
+  ]);
 
   return (
     <DeckStudy
       cards={cards}
-      meanings={await getMeaningOptions()}
+      meanings={meanings}
       deckTitle={deckData.deck.movieTitle}
       deckId={deckId}
+      initialWatched={Boolean(deckData.deck.watchedAt)}
     />
   );
 }

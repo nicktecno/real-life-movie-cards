@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Clock, ExternalLink, Mic, Play } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, ExternalLink, Mic, Play, Sparkles } from "lucide-react";
+import { WatchDeckButton } from "@/components/WatchDeckButton";
 import { formatTimecode, getCategoryMeta } from "@/lib/categories";
 import { getDeckWithCards } from "@/lib/queries";
 
@@ -17,6 +18,7 @@ export default async function DeckDetailPage({
 
   const { deck, cards, stats } = data;
   const now = new Date();
+  const isWatched = Boolean(deck.watchedAt);
 
   return (
     <div className="space-y-6">
@@ -63,13 +65,17 @@ export default async function DeckDetailPage({
               <p className="mt-1 text-sm text-slate-400">{deck.title}</p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 font-semibold text-slate-200">
                 {stats.totalCards} flashcards
               </span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 font-semibold text-indigo-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                {stats.studiedCards} estudadas
+              </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-semibold text-emerald-300">
                 <Clock className="h-3.5 w-3.5" />
-                {stats.dueCards} pendentes
+                {stats.dueCards} para revisar
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-teal-500/30 bg-teal-500/10 px-3 py-1 font-semibold text-teal-300">
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -78,24 +84,43 @@ export default async function DeckDetailPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                href={`/decks/${deck.id}/study`}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400"
-              >
-                <Play className="h-4 w-4" />
-                <span>
-                  {stats.dueCards > 0
-                    ? `Estudar pendentes (${stats.dueCards})`
-                    : "Estudar deck"}
-                </span>
-              </Link>
+              {isWatched ? (
+                <>
+                  <Link
+                    href={`/decks/${deck.id}/study`}
+                    className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>
+                      {stats.newCards > 0
+                        ? `Estudar palavras (${stats.newCards} novas)`
+                        : stats.dueCards > 0
+                          ? `Revisar (${stats.dueCards})`
+                          : "Estudar palavras"}
+                    </span>
+                  </Link>
 
-              <Link
-                href={`/decks/${deck.id}/study?mode=all`}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10"
-              >
-                <span>Praticar todos ({stats.totalCards})</span>
-              </Link>
+                  <Link
+                    href={`/decks/${deck.id}/study?mode=all`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10"
+                  >
+                    <span>Praticar todas ({stats.totalCards})</span>
+                  </Link>
+
+                  <WatchDeckButton deckId={deck.id} initialWatched={true} />
+                </>
+              ) : (
+                <>
+                  <WatchDeckButton deckId={deck.id} initialWatched={false} />
+                  <Link
+                    href={`/decks/${deck.id}/study`}
+                    className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>Assistir aula</span>
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -131,10 +156,12 @@ export default async function DeckDetailPage({
                       </span>
                       {isMastered ? (
                         <span className="font-semibold text-teal-400">Dominado</span>
-                      ) : isDue ? (
-                        <span className="font-semibold text-emerald-400">Pendente</span>
+                      ) : card.reps > 0 && isDue ? (
+                        <span className="font-semibold text-emerald-400">Revisar hoje</span>
+                      ) : card.reps > 0 ? (
+                        <span className="font-semibold text-indigo-300">Na memória</span>
                       ) : (
-                        <span className="text-slate-400">Agendado</span>
+                        <span className="text-slate-400">Nova</span>
                       )}
                     </div>
                   </div>

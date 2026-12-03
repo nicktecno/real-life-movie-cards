@@ -22,9 +22,12 @@ CREATE TABLE IF NOT EXISTS decks (
   channel_name TEXT NOT NULL DEFAULT 'Learn English With TV Series',
   thumbnail_url TEXT NOT NULL,
   duration_seconds INTEGER NOT NULL DEFAULT 0,
+  watched_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE decks ADD COLUMN IF NOT EXISTS watched_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS flashcards (
   id SERIAL PRIMARY KEY,
