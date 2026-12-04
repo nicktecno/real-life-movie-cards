@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lte, sql } from "drizzle-orm";
 import { decks, flashcards, getDb, isDatabaseConfigured, reviewLogs } from "@/db";
 import type { Deck, Flashcard } from "@/db/schema";
 import { getRatingPreviews, type RatingPreview } from "./fsrs";
@@ -6,6 +6,7 @@ import { getRatingPreviews, type RatingPreview } from "./fsrs";
 export interface DeckSummary extends Deck {
   totalCards: number;
   studiedCards: number;
+  knownCards: number;
   dueCards: number;
   masteredCards: number;
   newCards: number;
@@ -64,10 +65,11 @@ export async function getDashboardData(): Promise<DashboardData> {
         .select({
           deckId: flashcards.deckId,
           totalCards: sql<number>`count(*)::int`,
-          studiedCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0)::int`,
-          dueCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0 and ${flashcards.due} <= ${now})::int`,
-          masteredCards: sql<number>`count(*) filter (where ${flashcards.state} = 2 and ${flashcards.scheduledDays} >= 7)::int`,
-          newCards: sql<number>`count(*) filter (where ${flashcards.reps} = 0)::int`,
+          studiedCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0 and ${flashcards.knownAt} is null)::int`,
+          knownCards: sql<number>`count(*) filter (where ${flashcards.knownAt} is not null)::int`,
+          dueCards: sql<number>`count(*) filter (where ${flashcards.reps} > 0 and ${flashcards.knownAt} is null and ${flashcards.due} <= ${now})::int`,
+          masteredCards: sql<number>`count(*) filter (where ${flashcards.knownAt} is not null or (${flashcards.state} = 2 and ${flashcards.scheduledDays} >= 7))::int`,
+          newCards: sql<number>`count(*) filter (where ${flashcards.reps} = 0 and ${flashcards.knownAt} is null)::int`,
         })
         .from(flashcards)
         .groupBy(flashcards.deckId),
@@ -93,6 +95,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         ...deck,
         totalCards: agg?.totalCards ?? 0,
         studiedCards: agg?.studiedCards ?? 0,
+        knownCards: agg?.knownCards ?? 0,
         dueCards: agg?.dueCards ?? 0,
         masteredCards: agg?.masteredCards ?? 0,
         newCards: agg?.newCards ?? 0,
@@ -169,10 +172,15 @@ export async function getDeckWithCards(deckId: string) {
     .orderBy(asc(flashcards.clipStartSec), asc(flashcards.id));
 
   const now = new Date();
-  const studiedCards = cards.filter((c) => c.reps > 0).length;
-  const newCards = cards.filter((c) => c.reps === 0).length;
-  const dueCards = cards.filter((c) => c.reps > 0 && new Date(c.due) <= now).length;
-  const masteredCards = cards.filter((c) => c.state === 2 && c.scheduledDays >= 7).length;
+  const knownCards = cards.filter((c) => c.knownAt !== null).length;
+  const studiedCards = cards.filter((c) => c.reps > 0 && c.knownAt === null).length;
+  const newCards = cards.filter((c) => c.reps === 0 && c.knownAt === null).length;
+  const dueCards = cards.filter(
+    (c) => c.reps > 0 && c.knownAt === null && new Date(c.due) <= now
+  ).length;
+  const masteredCards = cards.filter(
+    (c) => c.knownAt !== null || (c.state === 2 && c.scheduledDays >= 7)
+  ).length;
 
   return {
     deck,
@@ -180,6 +188,7 @@ export async function getDeckWithCards(deckId: string) {
     stats: {
       totalCards: cards.length,
       studiedCards,
+      knownCards,
       newCards,
       dueCards,
       masteredCards,
@@ -192,7 +201,7 @@ export async function getStudiedCardCount(): Promise<number> {
   const rows = await getDb()
     .select({ count: sql<number>`count(*)::int` })
     .from(flashcards)
-    .where(gt(flashcards.reps, 0));
+    .where(and(gt(flashcards.reps, 0), isNull(flashcards.knownAt)));
   return rows[0]?.count ?? 0;
 }
 
@@ -207,7 +216,8 @@ export async function getStudyQueue(options: {
   const now = new Date();
   const limit = Math.min(Math.max(options.limit ?? 25, 1), 100);
 
-  const conditions = [];
+  // Palavras marcadas como "já sei" nunca entram em nenhuma fila de estudo
+  const conditions = [isNull(flashcards.knownAt)];
   if (options.deckId) {
     conditions.push(eq(flashcards.deckId, options.deckId));
   }

@@ -52,11 +52,14 @@ CREATE TABLE IF NOT EXISTS flashcards (
   lapses INTEGER NOT NULL DEFAULT 0,
   state INTEGER NOT NULL DEFAULT 0,
   last_review TIMESTAMPTZ,
+  known_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS flashcards_deck_id_idx ON flashcards (deck_id);
 CREATE INDEX IF NOT EXISTS flashcards_due_idx ON flashcards (due);
+
+ALTER TABLE flashcards ADD COLUMN IF NOT EXISTS known_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS review_logs (
   id SERIAL PRIMARY KEY,

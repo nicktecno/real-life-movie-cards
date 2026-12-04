@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowLeft, CheckCheck, CheckCircle2, RefreshCw, Sparkles } from "lucide-react";
 import { getCategoryMeta } from "@/lib/categories";
 import type { StudyCard } from "@/lib/queries";
 import { getChoiceOptions } from "@/lib/study";
@@ -30,7 +30,7 @@ export function FlashcardSession({
   const [options, setOptions] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [stats, setStats] = useState({ reviewed: 0, correct: 0, again: 0 });
+  const [stats, setStats] = useState({ reviewed: 0, correct: 0, again: 0, known: 0 });
   const [error, setError] = useState<string | null>(null);
   const currentCard = queue[currentIndex] ?? null;
 
@@ -59,6 +59,7 @@ export function FlashcardSession({
         throw new Error("A resposta da revisão é inválida. Recarregue a página antes de continuar.");
       }
       setStats((prev) => ({
+        ...prev,
         reviewed: prev.reviewed + 1,
         correct: prev.correct + (correct ? 1 : 0),
         again: prev.again + (correct ? 0 : 1),
@@ -75,6 +76,32 @@ export function FlashcardSession({
       setSubmitting(false);
     }
   }, [currentCard, selected, submitting]);
+
+  const markKnown = useCallback(async () => {
+    if (!currentCard || submitting) return;
+    const cardId = currentCard.id;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/cards/${cardId}/known`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ known: true }),
+      });
+      if (!response.ok) {
+        throw new Error("Não foi possível marcar a palavra como já sabida. Tente novamente.");
+      }
+      setStats((prev) => ({ ...prev, known: prev.known + 1 }));
+      // Remove esta palavra da fila (inclusive cópias de reforço ainda não exibidas)
+      setQueue((prev) => prev.filter((card, index) => index < currentIndex || card.id !== cardId));
+      setSelected(null);
+      setOptions([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Erro ao marcar palavra.");
+    } finally {
+      setSubmitting(false);
+    }
+  }, [currentCard, currentIndex, submitting]);
 
   if (initialCards.length === 0) {
     return (
@@ -123,8 +150,8 @@ export function FlashcardSession({
         <p className="mt-2 text-sm text-slate-400">
           Seu progresso foi salvo na memória de longo prazo com repetição espaçada FSRS.
         </p>
-        <div className="mt-6 grid grid-cols-3 gap-3">
-          {[["Revisões", stats.reviewed], ["Acertos", `${accuracy}%`], ["Reforçados", stats.again]].map(([label, value]) => (
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[["Revisões", stats.reviewed], ["Acertos", `${accuracy}%`], ["Reforçados", stats.again], ["Já sabia", stats.known]].map(([label, value]) => (
             <div key={label} className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
               <div className="text-2xl font-bold text-white">{value}</div>
               <div className="text-xs text-slate-400">{label}</div>
@@ -189,6 +216,19 @@ export function FlashcardSession({
               </button>
             );
           })}
+        </div>
+        {error && selected === null && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4">
+          <button
+            type="button"
+            onClick={markKnown}
+            disabled={submitting}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-50"
+          >
+            <CheckCheck className="h-4 w-4" />
+            <span>Muito fácil — já sei, não repetir mais</span>
+          </button>
+          <span className="text-[11px] text-slate-500">A palavra sai da memória de longo prazo. Você pode reativar na página do filme.</span>
         </div>
         {options.length === 1 && <p role="alert" className="mt-3 text-sm text-amber-300">Não há significados diferentes suficientes para montar esta pergunta.</p>}
         {options.length === 0 && <p role="alert" className="mt-3 text-sm text-amber-300">Não foi possível montar as alternativas deste card.</p>}

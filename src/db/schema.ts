@@ -61,6 +61,8 @@ export const flashcards = pgTable(
     lapses: integer("lapses").notNull().default(0),
     state: integer("state").notNull().default(0), // 0=New, 1=Learning, 2=Review, 3=Relearning
     lastReview: timestamp("last_review", { withTimezone: true }),
+    // Quando preenchido, a palavra é considerada "já sei" e sai de todas as revisões
+    knownAt: timestamp("known_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock, ExternalLink, Mic, Play, Sparkles } from "lucide-react";
+import { KnownToggle } from "@/components/KnownToggle";
 import { WatchDeckButton } from "@/components/WatchDeckButton";
 import { formatTimecode, getCategoryMeta } from "@/lib/categories";
 import { getDeckWithCards } from "@/lib/queries";
@@ -136,6 +137,7 @@ export default async function DeckDetailPage({
           {cards.map((card) => {
             const cat = getCategoryMeta(card.category);
             const isDue = new Date(card.due) <= now;
+            const isKnown = card.knownAt !== null;
             const isMastered = card.state === 2 && card.scheduledDays >= 7;
 
             return (
@@ -154,7 +156,9 @@ export default async function DeckDetailPage({
                       <span className="font-mono text-slate-400">
                         {formatTimecode(card.clipStartSec)}–{formatTimecode(card.clipEndSec)}
                       </span>
-                      {isMastered ? (
+                      {isKnown ? (
+                        <span className="font-semibold text-teal-400">Já sei</span>
+                      ) : isMastered ? (
                         <span className="font-semibold text-teal-400">Dominado</span>
                       ) : card.reps > 0 && isDue ? (
                         <span className="font-semibold text-emerald-400">Revisar hoje</span>
@@ -182,6 +186,8 @@ export default async function DeckDetailPage({
                       <span>{card.pronunciationNote}</span>
                     </div>
                   )}
+
+                  <KnownToggle cardId={card.id} initialKnown={isKnown} />
                 </div>
               </article>
             );
