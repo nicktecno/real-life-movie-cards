@@ -9,16 +9,22 @@ interface DeckGridProps {
   decks: DeckSummary[];
 }
 
-type FilterType = "all" | "watched" | "due" | "mastered";
+type FilterType = "todo" | "studied" | "due" | "mastered" | "all";
+
+// Filme estudado = vídeo assistido e todas as palavras já estudadas (ou marcadas como "já sei")
+function isStudied(deck: DeckSummary): boolean {
+  return deck.watchedAt !== null && deck.totalCards > 0 && deck.newCards === 0;
+}
 
 export function DeckGrid({ decks }: DeckGridProps) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<FilterType>("all");
+  const [filter, setFilter] = useState<FilterType>("todo");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return decks.filter((deck) => {
-      if (filter === "watched" && deck.watchedAt === null) return false;
+      if (filter === "todo" && isStudied(deck)) return false;
+      if (filter === "studied" && !isStudied(deck)) return false;
       if (filter === "due" && deck.dueCards === 0) return false;
       if (filter === "mastered" && !(deck.totalCards > 0 && deck.masteredCards === deck.totalCards)) {
         return false;
@@ -48,11 +54,8 @@ export function DeckGrid({ decks }: DeckGridProps) {
         <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-slate-900/80 p-1 text-xs">
           {(
             [
-              { id: "all", label: `Todos (${decks.length})` },
-              {
-                id: "watched",
-                label: `Assistidos (${decks.filter((d) => d.watchedAt !== null).length})`,
-              },
+              { id: "todo", label: `A estudar (${decks.filter((d) => !isStudied(d)).length})` },
+              { id: "studied", label: `Estudados (${decks.filter(isStudied).length})` },
               {
                 id: "due",
                 label: `Com revisão (${decks.filter((d) => d.dueCards > 0).length})`,
@@ -61,6 +64,7 @@ export function DeckGrid({ decks }: DeckGridProps) {
                 id: "mastered",
                 label: `Dominados (${decks.filter((d) => d.totalCards > 0 && d.masteredCards === d.totalCards).length})`,
               },
+              { id: "all", label: `Todos (${decks.length})` },
             ] as const
           ).map((tab) => (
             <button
@@ -124,7 +128,7 @@ export function DeckGrid({ decks }: DeckGridProps) {
                     ) : isWatched ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur">
                         <CheckCircle2 className="h-3 w-3" />
-                        Assistido
+                        {isStudied(deck) ? "Estudado" : "Assistido"}
                       </span>
                     ) : null}
                   </div>
